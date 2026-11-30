@@ -28,3 +28,4 @@ database/*.db
 data/kaggle/
 
 settings.json
+database/chroma/
