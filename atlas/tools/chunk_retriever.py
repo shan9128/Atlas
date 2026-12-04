@@ -63,3 +63,54 @@ def ingest_policy_chunks(
             # Increment ingested_count
             ingested_count += 1
     return ingested_count
+
+def search_chunks(question, collection, top_k=3, where=None):
+
+    # Validate that top_k is greater than zero
+    if top_k <= 0:
+        raise ValueError("top_k must be a positive integer")
+    # Get collection record count
+    record_count = collection.count()
+    # Return an empty list if collection is empty
+    if record_count == 0:
+        return []
+
+    # Generate query embedding
+    query_embedding = generate_embedding(
+        question,
+        task="search_query"
+    )
+    # Query ChromaDB
+    chroma_results = collection.query(
+        query_embeddings=[query_embedding],
+        n_results=min(top_k, record_count),
+        where=where,
+        include=["documents", "metadatas", "distances"]
+    )
+    results = []
+
+    # Iterate through query results using zip()
+    for chunk_id, document, metadata, distance in zip(
+        chroma_results["ids"][0],
+        chroma_results["documents"][0],
+        chroma_results["metadatas"][0],
+        chroma_results["distances"][0]
+    ):
+        # Calculate similarity
+        similarity = 1 - distance
+
+        # Create result dictionary
+        result = {
+            "chunk_id": chunk_id,
+            "policy_id": metadata["policy_id"],
+            "category": metadata["category"],
+            "source": metadata["source"],
+            "chunk_index": metadata["chunk_index"],
+            "document": document,
+            "distance": distance,
+            "similarity": similarity
+        }
+
+        # Append dictionary to results
+        results.append(result)
+    return results
