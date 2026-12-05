@@ -114,3 +114,39 @@ def search_chunks(question, collection, top_k=3, where=None):
         # Append dictionary to results
         results.append(result)
     return results
+
+def retrieve_parent_policies(chunks, parent_collection):
+
+    seen = set()
+
+    parents = []
+
+    for chunk in chunks:
+
+        policy_id = chunk["policy_id"]
+
+        if policy_id in seen:
+            continue
+
+        seen.add(policy_id)
+
+        result = parent_collection.get(
+            ids=[policy_id],
+            include=["documents", "metadatas"]
+        )
+
+        if not result["ids"]:
+            continue
+
+        metadata = result["metadatas"][0]
+
+        parent = {
+            "policy_id": policy_id,
+            "document": result["documents"][0],
+            "category": metadata["category"],
+            "source": metadata["source"]
+        }
+
+        parents.append(parent)
+
+    return parents

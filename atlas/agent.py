@@ -8,10 +8,12 @@ from atlas.tools.day4_member_tool import lookup_member
 from atlas.responses.day4_response import format_member_response
 from atlas.audit import log_agent_event
 from atlas.tools.sqlite_claims_tool import lookup_claim_sqlite
-# from atlas.rag import ask_policy
-from atlas.rag import ask_policy_separately
+from atlas.rag import (
+    ask_policy_separately,
+    ask_policy_semantic
+)
 
-def run_agent(question):
+def run_agent(question, use_semantic_rag=False):
 
     # Explicit Kaggle claims lookup
     match = re.search(
@@ -39,21 +41,6 @@ def run_agent(question):
 
         return result
 
-    # Explicit healthcare policy lookup
-    # if "MRI" in question.upper() and "POLICY" in question.upper():
-    #     answer = ask_policy(question, "MRI")
-
-    #     log_agent_event(
-    #         tool_name="policy_rag",
-    #         outcome="answered"
-    #     )
-
-    #     return {
-    #         "source": "healthcare_policies.txt",
-    #         "answer": answer
-    #     }
-
-    # Healthcare policy RAG route
     policy_keywords = [
         "mri", "authorization", "eligibility", "policy"
     ]
@@ -63,7 +50,10 @@ def run_agent(question):
         not re.search(r"\bmember\s+[A-Za-z0-9]+\b", question, re.IGNORECASE)
         and any(word in question.lower() for word in policy_keywords)
     ):
-        answer = ask_policy_separately(question)
+        if use_semantic_rag:
+            answer = ask_policy_semantic(question)
+        else:
+            answer = ask_policy_separately(question)
 
         log_agent_event(
             tool_name="policy_rag",

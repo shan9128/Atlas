@@ -2,7 +2,13 @@
 import ollama
 
 from atlas.tools.policy_retriever import search_multiple_policies
+from atlas.tools.chunk_retriever import (
+    get_chunk_collection,
+    search_chunks,
+    retrieve_parent_policies
+)
 
+from atlas.tools.chroma_retriever import get_collection
 
 def ask_policy(question):
     policies = search_multiple_policies(question)
@@ -172,16 +178,74 @@ ANSWER:
 """
     return prompt
 
-def generate_rag_answer(prompt):
+def generate_rag_answer(prompt, model="llama3.2"):
 
-    response = ollama.chat(
-        model="llama3.2",
-        messages=[
+    chat_args = {
+        "model": model,
+        "messages": [
             {"role": "user", "content": prompt}
         ],
-        options={
+        "options": {
             "temperature": 0
         }
-    )
+    }
+
+    if model.startswith("qwen3"):
+        chat_args["think"] = False
+
+    response = ollama.chat(**chat_args)
 
     return response["message"]["content"]
+
+def build_parent_context(parents):
+
+    context_parts = []
+
+    for parent in parents:
+
+        formatted_evidence = (
+            f"Policy ID: {parent['policy_id']}\n"
+            f"Source: {parent['source']}\n"
+            f"Document: {parent['document']}"
+        )
+
+        context_parts.append(formatted_evidence)
+
+    return "\n\n".join(context_parts)
+
+def ask_policy_semantic(
+    question,
+    model="gemma3:12b",
+    top_k=3
+):
+
+    collection = get_chunk_collection()
+
+    parent_collection = get_collection()
+
+    chunks = search_chunks(
+        question,
+        collection,
+        top_k=top_k
+    )
+
+    parents = retrieve_parent_policies(
+        chunks,
+        parent_collection
+    )
+
+    if not parents:
+        return "Insufficient policy evidence."
+
+    context = build_parent_context(parents)
+
+    prompt = build_rag_prompt(question, context)
+
+    prompt = prompt.replace("and chunk ID", "")
+
+    answer = generate_rag_answer(
+        prompt,
+        model=model
+    )
+
+    return answer
