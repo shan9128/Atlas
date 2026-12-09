@@ -7,8 +7,8 @@ from atlas.tools.chunk_retriever import (
     search_chunks,
     retrieve_parent_policies
 )
-
 from atlas.tools.chroma_retriever import get_collection
+from atlas.observability import observe_operation
 
 def ask_policy(question):
     policies = search_multiple_policies(question)
@@ -193,9 +193,38 @@ def generate_rag_answer(prompt, model="llama3.2"):
     if model.startswith("qwen3"):
         chat_args["think"] = False
 
-    response = ollama.chat(**chat_args)
+    with observe_operation(
+        name="llm-generation",
+        as_type="generation",
+        model=model,
+        input=chat_args["messages"],
+        model_parameters=chat_args["options"]
+    ) as generation:
 
-    return response["message"]["content"]
+        response = ollama.chat(**chat_args)
+
+        answer = response["message"]["content"]
+
+        if generation is not None:
+
+            input_tokens = response.get(
+                "prompt_eval_count", 0
+            ) or 0
+
+            output_tokens = response.get(
+                "eval_count", 0
+            ) or 0
+
+            generation.update(
+                output=answer,
+                usage_details={
+                    "input": input_tokens,
+                    "output": output_tokens,
+                    "total": input_tokens + output_tokens
+                }
+            )
+
+        return answer
 
 def build_parent_context(parents):
 
@@ -219,33 +248,78 @@ def ask_policy_semantic(
     top_k=3
 ):
 
-    collection = get_chunk_collection()
+    with observe_operation(
+        name="atlas-semantic-rag",
+        input=question,
+        metadata={"model": model, "top_k": top_k}
+    ) as root:
 
-    parent_collection = get_collection()
+        collection = get_chunk_collection()
+        parent_collection = get_collection()
 
-    chunks = search_chunks(
-        question,
-        collection,
-        top_k=top_k
-    )
+        # Step 1: Chunk retrieval
+        with observe_operation(
+            name="chunk-retrieval",
+            input=question
+        ) as retrieval:
 
-    parents = retrieve_parent_policies(
-        chunks,
-        parent_collection
-    )
+            chunks = search_chunks(
+                question,
+                collection,
+                top_k=top_k
+            )
 
-    if not parents:
-        return "Insufficient policy evidence."
+            if retrieval is not None:
+                retrieval.update(output=chunks)
 
-    context = build_parent_context(parents)
+        # Step 2: Parent policy retrieval
+        with observe_operation(
+            name="parent-policy-retrieval",
+            input=[c["policy_id"] for c in chunks]
+        ) as parent_span:
 
-    prompt = build_rag_prompt(question, context)
+            parents = retrieve_parent_policies(
+                chunks,
+                parent_collection
+            )
 
-    prompt = prompt.replace("and chunk ID", "")
+            if parent_span is not None:
+                parent_span.update(output=parents)
 
-    answer = generate_rag_answer(
-        prompt,
-        model=model
-    )
+        if not parents:
+            answer = "Insufficient policy evidence."
 
-    return answer
+            if root is not None:
+                root.update(output=answer)
+
+            return answer
+
+        # Step 3: Context construction
+        with observe_operation(
+            name="context-builder"
+        ) as context_span:
+
+            context = build_parent_context(parents)
+
+            prompt = build_rag_prompt(
+                question,
+                context
+            )
+
+            prompt = prompt.replace(
+                "and chunk ID", ""
+            )
+
+            if context_span is not None:
+                context_span.update(output=prompt)
+
+        # Step 4: Answer generation
+        answer = generate_rag_answer(
+            prompt,
+            model=model
+        )
+
+        if root is not None:
+            root.update(output=answer)
+
+        return answer
