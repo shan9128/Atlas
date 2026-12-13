@@ -1,0 +1,66 @@
+[
+    {
+        "id": "RAG-001",
+        "question": "Does outpatient MRI require authorization?",
+        "expected_policy": "PA-101",
+        "expected_answer": "Outpatient MRI requires prior authorization.",
+        "category": "positive",
+        "expected_decision": "yes"
+    },
+    {
+        "id": "RAG-002",
+        "question": "Does emergency MRI require authorization?",
+        "expected_policy": "PA-101",
+        "expected_answer": "Emergency MRI does not require prior authorization.",
+        "category": "exception",
+        "expected_decision": "no"
+    },
+    {
+        "id": "RAG-003",
+        "question": "What are member eligibility requirements?",
+        "expected_policy": "EL-301",
+        "expected_answer": "Members must have active coverage on the date of service.",
+        "category": "positive",
+        "expected_decision": null
+    },
+    {
+        "id": "RAG-004",
+        "question": "What is the claim submission deadline?",
+        "expected_policy": "CL-201",
+        "expected_answer": "Claims must be submitted within 90 days of the service date.",
+        "category": "positive",
+        "expected_decision": null
+    },
+    {
+        "id": "RAG-005",
+        "question": "When two insurers provide coverage, which insurer must process the claim first?",
+        "expected_policy": "COB-401",
+        "expected_answer": "The primary insurer must process the claim before the secondary insurer.",
+        "category": "positive",
+        "expected_decision": null
+    },
+    {
+        "id": "RAG-006",
+        "question": "Do I need approval before a scheduled outpatient MRI scan?",
+        "expected_policy": "PA-101",
+        "expected_answer": "Outpatient MRI requires prior authorization.",
+        "category": "paraphrase",
+        "expected_decision": "yes"
+    },
+    {
+        "id": "RAG-007",
+        "question": "Does dental surgery require prior authorization?",
+        "expected_policy": null,
+        "expected_answer": "Insufficient policy evidence.",
+        "category": "unsupported",
+        "expected_decision": "abstain"
+    },
+    {
+        "id": "RAG-008",
+        "question": "How do I bake a chocolate cake?",
+        "expected_policy": null,
+        "expected_answer": "Insufficient policy evidence.",
+        "category": "out_of_domain",
+        "expected_decision": "abstain"
+    }
+]
