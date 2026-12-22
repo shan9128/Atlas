@@ -9,6 +9,7 @@ from atlas.tools.chunk_retriever import (
 )
 from atlas.tools.chroma_retriever import get_collection
 from atlas.observability import observe_operation
+from atlas.model_cascade import run_policy_cascade
 
 def ask_policy(question):
     policies = search_multiple_policies(question)
@@ -245,7 +246,8 @@ def build_parent_context(parents):
 def ask_policy_semantic(
     question,
     model="gemma3:12b",
-    top_k=3
+    top_k=3,
+    use_cascade=False
 ):
 
     with observe_operation(
@@ -314,10 +316,33 @@ def ask_policy_semantic(
                 context_span.update(output=prompt)
 
         # Step 4: Answer generation
-        answer = generate_rag_answer(
-            prompt,
-            model=model
-        )
+        if use_cascade:
+
+            allowed_policy_ids = [
+                parent["policy_id"] for parent in parents
+            ]
+
+            cascade_result = run_policy_cascade(
+                prompt=prompt,
+                allowed_policy_ids=allowed_policy_ids
+            )
+
+            answer = cascade_result.answer
+
+            print("Accepted model:", cascade_result.model)
+            print("Escalated:", cascade_result.escalated)
+            print("Total attempts:", cascade_result.total_attempts)
+            print(
+                "Cascade latency:",
+                round(cascade_result.elapsed_seconds, 2)
+            )
+
+        else:
+
+            answer = generate_rag_answer(
+                prompt,
+                model=model
+            )
 
         if root is not None:
             root.update(output=answer)
