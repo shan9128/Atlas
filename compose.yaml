@@ -1,0 +1,33 @@
+services:
+  atlas:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: atlas-ai:v2
+
+    container_name: atlas-ai
+
+    ports:
+      - "127.0.0.1:8001:8000"
+
+    environment:
+      OLLAMA_HOST: "http://host.docker.internal:11434"
+      ATLAS_TRACING_ENABLED: "false"
+
+    volumes:
+      - ./runtime/database:/app/database
+      - ./runtime/logs:/app/logs
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

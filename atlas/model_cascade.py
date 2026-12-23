@@ -12,6 +12,8 @@ from pydantic import Field
 
 from atlas.response_validator import validate_policy_response
 
+import os
+
 class ModelExecutionResult(BaseModel):
 
     success: bool
@@ -28,7 +30,10 @@ def call_model(
 ) -> str:
 
     client = Client(
-        host="http://localhost:11434",
+        host=os.getenv(
+            "OLLAMA_HOST",
+            "http://localhost:11434"
+        ),
         timeout=timeout
     )
 
