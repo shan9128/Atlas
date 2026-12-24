@@ -1,4 +1,5 @@
 
+import re
 import ollama
 
 from atlas.tools.policy_retriever import search_multiple_policies
@@ -247,7 +248,8 @@ def ask_policy_semantic(
     question,
     model="gemma3:12b",
     top_k=3,
-    use_cascade=False
+    use_cascade=False,
+    return_details=False
 ):
 
     with observe_operation(
@@ -294,6 +296,16 @@ def ask_policy_semantic(
             if root is not None:
                 root.update(output=answer)
 
+            if return_details:
+                return {
+                    "success": False,
+                    "answer": answer,
+                    "model": None,
+                    "sources": [],
+                    "escalated": False,
+                    "total_attempts": 0
+                }
+
             return answer
 
         # Step 3: Context construction
@@ -315,6 +327,11 @@ def ask_policy_semantic(
             if context_span is not None:
                 context_span.update(output=prompt)
 
+        success = False
+        accepted_model = None
+        escalated = False
+        total_attempts = 0
+        sources = []
         # Step 4: Answer generation
         if use_cascade:
 
@@ -328,7 +345,22 @@ def ask_policy_semantic(
             )
 
             answer = cascade_result.answer
+            success = cascade_result.success
+            accepted_model = cascade_result.model
+            escalated = cascade_result.escalated
+            total_attempts = cascade_result.total_attempts
 
+            if success:
+                cited_ids = re.findall(
+                    r"\b[A-Z]+-\d{3}\b",
+                    answer
+                )
+
+                sources = list(dict.fromkeys(
+                    policy_id
+                    for policy_id in cited_ids
+                    if policy_id in allowed_policy_ids
+                ))
             print("Accepted model:", cascade_result.model)
             print("Escalated:", cascade_result.escalated)
             print("Total attempts:", cascade_result.total_attempts)
@@ -343,8 +375,19 @@ def ask_policy_semantic(
                 prompt,
                 model=model
             )
-
+            accepted_model = model
+            total_attempts = 1
         if root is not None:
             root.update(output=answer)
+
+        if return_details:
+            return {
+                "success": success,
+                "answer": answer,
+                "model": accepted_model,
+                "sources": sources,
+                "escalated": escalated,
+                "total_attempts": total_attempts
+            }
 
         return answer
